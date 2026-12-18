@@ -108,6 +108,11 @@ namespace ComboSound.Views
             {
                 Logger.Error(e);
             }
+            finally
+            {
+                this._createListRunning = false;
+            }
+            this.TryStartCreateList();
         }
 
         private void OnSimpleTextDropdown_didSelectCellWithIdxEvent(DropdownWithTableView arg1, int arg2)
@@ -116,16 +121,45 @@ namespace ComboSound.Views
             Logger.Debug(PluginConfig.Instance.CurrentSound);
         }
 
+        protected void OnEnable()
+        {
+            this.TryStartCreateList();
+        }
+
         [UIAction("#post-parse")]
         public void PostParse()
         {
-            _ = this.StartCoroutine(this.CreateList());
+            this._createListPending = true;
+            this.TryStartCreateList();
+        }
+
+        private void TryStartCreateList()
+        {
+            if (this.disposedValue || !this._createListPending || this._createListRunning)
+            {
+                return;
+            }
+
+            // SettingView is created inactive by SiraUtil's FromNewComponentAsViewController
+            // and BSML only uses it as the host object, so its own OnEnable never fires.
+            // Use the active SoundManager as the coroutine runner in that case.
+            MonoBehaviour runner = this.isActiveAndEnabled ? (MonoBehaviour)this : this._soundManager;
+            if (runner == null || !runner.isActiveAndEnabled)
+            {
+                return;
+            }
+
+            this._createListPending = false;
+            this._createListRunning = true;
+            _ = runner.StartCoroutine(this.CreateList());
         }
 
         [UIComponent("sound-dropdown")]
         private readonly object _dropDownObject;
         private SimpleTextDropdown _simpleTextDropdown;
         private SoundManager _soundManager;
+        private bool _createListPending;
+        private bool _createListRunning;
         private bool disposedValue;
 
         protected virtual void Dispose(bool disposing)
